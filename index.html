@@ -2,13 +2,13 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>ParkPulse — Group Park Tracker Prototype</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <style>
-    body { background: #0b0f19; color: #f3f4f6; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    body { background: #0b0f19; color: #f3f4f6; font-family: Inter, system-ui, -apple-system, sans-serif; height: 100vh; height: 100dvh; }
     .custom-pin { display: flex; flex-direction: column; align-items: center; width: max-content; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer; }
     .pin-bubble { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 9999px; background: rgba(15, 23, 42, 0.94); border: 2px solid #38bdf8; box-shadow: 0 4px 14px rgba(0,0,0,0.6); white-space: nowrap; }
     .pin-status { margin-top: 2px; padding: 1px 6px; border-radius: 6px; background: rgba(15, 23, 42, 0.88); font-size: 10px; color: #cbd5e1; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -55,49 +55,51 @@
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
   </style>
 </head>
-<body class="h-screen flex flex-col overflow-hidden">
+<body class="flex flex-col overflow-hidden">
 
-  <!-- TOP HEADER -->
-  <header class="h-14 bg-slate-900 border-b border-slate-800 px-4 flex items-center justify-between gap-3 shrink-0 z-20">
-    <div class="flex items-center gap-3">
-      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-lg shadow">🎢</div>
-      <div>
-        <h1 class="font-bold text-sm tracking-tight text-white leading-none">ParkPulse <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 ml-1">PROTOTYPE</span></h1>
-        <p class="text-[11px] text-slate-400">Six Flags &amp; Cedar Fair Live Group Tracker</p>
+  <!-- TOP HEADER (Wraps cleanly on phones) -->
+  <header class="bg-slate-900 border-b border-slate-800 px-3 py-2 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-lg shadow shrink-0">🎢</div>
+      <div class="min-w-0">
+        <h1 class="font-bold text-sm tracking-tight text-white leading-none truncate">
+          ParkPulse <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 ml-1">BETA</span>
+        </h1>
+        <p class="hidden sm:block text-[11px] text-slate-400">Six Flags &amp; Cedar Fair Live Group Tracker</p>
       </div>
 
       <!-- Park Selector -->
-      <select id="parkSelect" class="ml-3 bg-slate-800 border border-slate-700 text-xs rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-sky-500"></select>
+      <select id="parkSelect" class="ml-1 sm:ml-2 bg-slate-800 border border-slate-700 text-xs rounded-lg px-2 py-1.5 text-slate-100 max-w-[155px] sm:max-w-none focus:outline-none focus:border-sky-500"></select>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-1.5 w-full md:w-auto justify-between md:justify-end">
       <!-- Spectator vs In-Park Mode -->
-      <button id="modeBtn" class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 font-medium flex items-center gap-1.5"></button>
+      <button id="modeBtn" class="text-[11px] sm:text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 font-medium flex items-center gap-1"></button>
 
       <!-- Check In & Notify Friends -->
-      <button id="checkInBtn" class="text-xs px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow flex items-center gap-1.5">
-        📍 Check In &amp; Notify Friends
+      <button id="checkInBtn" class="text-[11px] sm:text-xs px-2.5 sm:px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow flex items-center gap-1">
+        📍 Check In<span class="hidden sm:inline"> &amp; Notify Friends</span>
       </button>
 
       <!-- Simulate Friend Walk -->
-      <button id="simWalkBtn" title="Move simulated friends along real walkways" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
-        🚶 Sim Walk
+      <button id="simWalkBtn" title="Move simulated friends along real walkways" class="text-[11px] sm:text-xs px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+        🚶 <span class="hidden sm:inline">Sim Walk</span>
       </button>
 
       <!-- App & Map Settings -->
-      <button id="settingsBtn" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
-        ⚙️ Settings
+      <button id="settingsBtn" class="text-[11px] sm:text-xs px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+        ⚙️ <span class="hidden sm:inline">Settings</span>
       </button>
     </div>
   </header>
 
-  <!-- MAIN WORKSPACE -->
-  <div class="flex-1 flex overflow-hidden">
+  <!-- MAIN WORKSPACE (Map on top on phones, Sidebar on left on desktop) -->
+  <div class="flex-1 flex flex-col-reverse md:flex-row overflow-hidden min-h-0">
 
-    <!-- LEFT SIDEBAR -->
-    <aside class="w-96 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 z-10">
+    <!-- BOTTOM PANEL (Mobile) / LEFT SIDEBAR (Desktop) -->
+    <aside id="sidePanel" class="w-full md:w-96 h-[54%] md:h-full bg-slate-900 border-t md:border-t-0 md:border-r border-slate-800 flex flex-col shrink-0 z-10 min-h-0 overflow-hidden">
       <!-- Sidebar Tabs -->
-      <nav class="grid grid-cols-4 border-b border-slate-800 text-xs font-medium">
+      <nav class="grid grid-cols-4 border-b border-slate-800 text-xs font-medium shrink-0">
         <button data-tab="people" class="tab-btn py-2.5 border-b-2 border-sky-500 text-sky-400">👥 Group</button>
         <button data-tab="rides" class="tab-btn py-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200">🎡 Rides</button>
         <button data-tab="chat" class="tab-btn py-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1">
@@ -121,8 +123,8 @@
           </div>
 
           <div class="grid grid-cols-12 gap-2">
-            <input id="myNameInput" type="text" class="col-span-6 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" placeholder="Your Name" />
-            <select id="myIconSelect" class="col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-xs">
+            <input id="myNameInput" type="text" class="col-span-6 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm md:text-xs" placeholder="Your Name" />
+            <select id="myIconSelect" class="col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-sm md:text-xs">
               <option value="🎢">🎢</option>
               <option value="🤠">🤠</option>
               <option value="🦊">🦊</option>
@@ -131,19 +133,19 @@
               <option value="👾">👾</option>
               <option value="🦄">🦄</option>
             </select>
-            <input id="myColorInput" type="color" class="col-span-3 h-8 w-full bg-slate-900 border border-slate-700 rounded-lg cursor-pointer p-0.5" value="#38bdf8" />
+            <input id="myColorInput" type="color" class="col-span-3 h-9 md:h-8 w-full bg-slate-900 border border-slate-700 rounded-lg cursor-pointer p-0.5" value="#38bdf8" />
           </div>
 
-          <input id="myStatusInput" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" placeholder='Status (e.g. "Grabbing funnel cake!")' />
+          <input id="myStatusInput" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm md:text-xs" placeholder='Status (e.g. "Grabbing funnel cake!")' />
 
           <div class="flex gap-2">
-            <select id="headingToSelect" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+            <select id="headingToSelect" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-sm md:text-xs text-slate-200">
               <option value="">Not heading to a ride</option>
             </select>
             <button id="clearHeadingBtn" class="text-xs px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg">Clear</button>
           </div>
 
-          <p class="text-[11px] text-slate-400">💡 <strong>Tip:</strong> Click on the map to walk! Reaching the dashed blue circle around your target ride automatically clears your <em>Heading To</em> status.</p>
+          <p class="text-[11px] text-slate-400">💡 <strong>Tip:</strong> Tap on the map to walk! Reaching the dashed blue circle around your target ride clears your <em>Heading To</em> status.</p>
         </div>
 
         <!-- Visible Users List -->
@@ -167,13 +169,13 @@
             🎲 Sim Waits
           </button>
         </div>
-        <input id="rideSearchInput" type="text" placeholder="Filter rides..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" />
+        <input id="rideSearchInput" type="text" placeholder="Filter rides..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm md:text-xs" />
         <div id="ridesList" class="space-y-1.5"></div>
       </section>
 
       <!-- TAB 3: CHAT & PING SYSTEM -->
-      <section id="tab-chat" class="tab-panel hidden flex-1 flex flex-col overflow-hidden">
-        <div class="p-3 border-b border-slate-800 space-y-2">
+      <section id="tab-chat" class="tab-panel hidden flex-1 flex flex-col overflow-hidden min-h-0">
+        <div class="p-2.5 border-b border-slate-800 space-y-2 shrink-0">
           <div class="flex gap-2 items-center">
             <select id="pingSoundSelect" class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200">
               <option value="park_chime">🎶 ParkPulse Chime (Default)</option>
@@ -189,10 +191,10 @@
             📡 Ping My Location to Group
           </button>
         </div>
-        <div id="chatMessages" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
-        <form id="chatForm" class="p-3 border-t border-slate-800 flex gap-2">
-          <input id="chatInput" type="text" placeholder="Message group or spectator friends..." class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-sky-500" />
-          <button type="submit" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold">Send</button>
+        <div id="chatMessages" class="flex-1 overflow-y-auto p-3 space-y-2 min-h-0"></div>
+        <form id="chatForm" class="p-2.5 border-t border-slate-800 flex gap-2 shrink-0">
+          <input id="chatInput" type="text" placeholder="Message group or friends..." class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-sm md:text-xs focus:outline-none focus:border-sky-500" />
+          <button type="submit" class="px-3.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold">Send</button>
         </form>
       </section>
 
@@ -202,37 +204,42 @@
           <div class="text-xs font-semibold text-slate-300">Upload Ride Photo / FunPix</div>
           <input id="photoFileInput" type="file" accept="image/*" required class="w-full text-xs text-slate-400 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:bg-sky-600 file:text-white hover:file:bg-sky-500" />
           <div class="grid grid-cols-2 gap-2">
-            <input id="photoRideInput" type="text" placeholder="Ride name (e.g. Fury 325)" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+            <input id="photoRideInput" type="text" placeholder="Ride name (e.g. Fury 325)" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm md:text-xs" />
             <label class="flex items-center gap-1.5 text-xs text-slate-300 px-1">
               <input id="photoFunpixCheck" type="checkbox" class="rounded" /> Official FunPix
             </label>
           </div>
-          <input id="photoCaptionInput" type="text" placeholder="Caption..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+          <input id="photoCaptionInput" type="text" placeholder="Caption..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-sm md:text-xs" />
           <button type="submit" class="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">📌 Post &amp; Pin on Park Map</button>
         </form>
         <div id="photosGrid" class="grid grid-cols-2 gap-2"></div>
       </section>
     </aside>
 
-    <!-- RIGHT MAP CANVAS -->
-    <main class="flex-1 relative bg-slate-950">
+    <!-- MAP CANVAS (Top half on phones, Right main area on desktop) -->
+    <main id="mapArea" class="flex-1 relative bg-slate-950 min-h-0">
       <div id="mapContainer" class="w-full h-full"></div>
 
       <!-- Floating Status HUD -->
-      <div class="absolute top-3 left-3 flex flex-wrap gap-2 pointer-events-none z-[400]">
-        <span id="mapEngineBadge" class="px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-slate-200 shadow"></span>
-        <span id="walkwayStatusBadge" class="px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-emerald-300 shadow">Loading park paths...</span>
-        <span class="px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-sky-300 shadow">🔄 Multi-Tab Sync Active</span>
+      <div class="absolute top-2 left-2 right-2 md:right-auto md:top-3 md:left-3 flex flex-wrap gap-1.5 pointer-events-none z-[400]">
+        <span id="mapEngineBadge" class="px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[10px] md:text-[11px] font-medium text-slate-200 shadow"></span>
+        <span id="walkwayStatusBadge" class="px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[10px] md:text-[11px] font-medium text-emerald-300 shadow">Loading park paths...</span>
+        <span class="hidden sm:inline-block px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-sky-300 shadow">🔄 Multi-Tab Sync Active</span>
       </div>
 
+      <!-- Mobile Full-Map Toggle -->
+      <button id="toggleFullMapBtn" class="md:hidden absolute bottom-3 right-3 z-[450] px-3 py-1.5 rounded-full bg-slate-900/95 border border-slate-600 text-xs font-semibold text-white shadow-lg">
+        ⤢ Full Map
+      </button>
+
       <!-- Toast / Push Notification Stack -->
-      <div id="toastContainer" class="absolute top-3 right-3 w-80 space-y-2 z-[500] pointer-events-none"></div>
+      <div id="toastContainer" class="absolute bottom-2 left-2 right-2 md:bottom-auto md:left-auto md:top-3 md:right-3 md:w-80 space-y-2 z-[500] pointer-events-none"></div>
     </main>
   </div>
 
   <!-- APP & MAP SETTINGS MODAL -->
   <div id="settingsModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[1000] flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full max-h-[90vh] overflow-y-auto p-5 space-y-4 shadow-2xl">
       <div class="flex justify-between items-center">
         <h3 class="font-bold text-base">App &amp; Map Settings</h3>
         <button id="closeSettingsBtn" class="text-slate-400 hover:text-white text-lg">✕</button>
@@ -244,7 +251,7 @@
           💬 Map Chat Bubble Duration (seconds)
         </label>
         <div class="flex items-center gap-2">
-          <input id="chatBubbleSecondsInput" type="number" min="0" max="300" step="1" class="w-24 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold text-sky-300" />
+          <input id="chatBubbleSecondsInput" type="number" min="0" max="300" step="1" class="w-24 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-sm md:text-xs font-semibold text-sky-300" />
           <span class="text-[11px] text-slate-400">seconds above the map icon (0 = off)</span>
         </div>
       </div>
@@ -260,7 +267,7 @@
 
       <div class="bg-slate-800/80 rounded-xl p-3 text-xs text-slate-300 space-y-1">
         <div class="font-semibold text-sky-300">🧪 Test Cross-Device Communication</div>
-        <p class="text-[11px] text-slate-400">Open this exact URL in a <strong>second browser tab</strong>, change your name/mode, and send a chat message or ping to watch live syncing between versions.</p>
+        <p class="text-[11px] text-slate-400">Open this exact URL in a <strong>second browser tab</strong> on a computer, change your name/mode, and send a chat message or ping to watch live syncing between versions.</p>
       </div>
 
       <div class="flex justify-end gap-2">
@@ -305,7 +312,7 @@ const FALLBACK_RIDES = (park) => [
 // ============================================================================
 const TAB_ID = 'user_' + Math.random().toString(36).slice(2, 8);
 const BASE_TITLE = 'ParkPulse — Group Park Tracker Prototype';
-const ARRIVAL_RADIUS_METERS = 50; // Auto-clear "Heading To" within 50m (~160ft) of target ride
+const ARRIVAL_RADIUS_METERS = 50;
 const syncChannel = new BroadcastChannel('parkpulse_proto_v1');
 
 const savedBubbleSec = localStorage.getItem('pp_chat_bubble_sec');
@@ -489,8 +496,8 @@ function haversineMeters(a, b) {
 
 async function fetchParkWalkways(park) {
   const badge = document.getElementById('walkwayStatusBadge');
-  badge.textContent = '⏳ Loading real park walkways (OSM)...';
-  badge.className = 'px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-amber-300 shadow';
+  badge.textContent = '⏳ Loading paths...';
+  badge.className = 'px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[10px] md:text-[11px] font-medium text-amber-300 shadow';
 
   const query = `[out:json][timeout:12];(way["highway"~"footway|pedestrian|path|steps|service"](around:1200,${park.lat},${park.lng}););(._;>;);out body;`;
   try {
@@ -525,15 +532,15 @@ async function fetchParkWalkways(park) {
     const nodeCount = Object.keys(nodes).length;
     if (nodeCount > 20) {
       state.walkwayGraph = { nodes, edges };
-      badge.textContent = `🥾 Real Park Paths Ready (${nodeCount} nodes)`;
-      badge.className = 'px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-emerald-300 shadow';
+      badge.textContent = `🥾 Real Paths (${nodeCount})`;
+      badge.className = 'px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[10px] md:text-[11px] font-medium text-emerald-300 shadow';
     } else {
       throw new Error('Few nodes');
     }
   } catch (err) {
     state.walkwayGraph = null;
-    badge.textContent = '📏 Direct Path Fallback (OSM busy)';
-    badge.className = 'px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-slate-300 shadow';
+    badge.textContent = '📏 Direct Path Fallback';
+    badge.className = 'px-2 py-0.5 md:px-2.5 md:py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[10px] md:text-[11px] font-medium text-slate-300 shadow';
   }
   renderMapLayers();
 }
@@ -681,7 +688,7 @@ function initMap(park) {
 
 function initLeafletMap(park, container, badge) {
   mapMode = 'leaflet';
-  badge.textContent = '🛰️ Satellite Preview (Add Google Maps Key in ⚙️)';
+  badge.textContent = '🛰️ Satellite Preview';
   lfMap = L.map(container, { zoomControl: true }).setView([park.lat, park.lng], park.zoom);
 
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
@@ -699,7 +706,7 @@ function initLeafletMap(park, container, badge) {
 function loadGoogleMapsAndInit(park, container, badge) {
   const startGM = () => {
     mapMode = 'gmaps';
-    badge.textContent = '🗺️ Google Maps Hybrid (Official)';
+    badge.textContent = '🗺️ Google Maps Hybrid';
     gmMap = new google.maps.Map(container, {
       center: { lat: park.lat, lng: park.lng },
       zoom: park.zoom,
@@ -966,7 +973,7 @@ function showPushNotification(title, body, color = 'sky') {
     indigo: 'border-indigo-500/70 bg-slate-900/95',
   };
   const el = document.createElement('div');
-  el.className = `pointer-events-auto border-l-4 ${colors[color] || colors.sky} rounded-xl p-3 shadow-2xl border border-slate-700/80 transition-all`;
+  el.className = `pointer-events-auto border-l-4 ${colors[color] || colors.sky} rounded-xl p-2.5 md:p-3 shadow-2xl border border-slate-700/80 transition-all`;
   el.innerHTML = `<div class="text-xs font-bold text-white">${escapeHtml(title)}</div><div class="text-[11px] text-slate-300 mt-0.5">${escapeHtml(body)}</div>`;
   const container = document.getElementById('toastContainer');
   container.prepend(el);
@@ -1063,8 +1070,8 @@ function renderParkSelect() {
 function renderModeBtn() {
   const btn = document.getElementById('modeBtn');
   btn.innerHTML = state.atPark
-    ? '📍 Mode: <span class="text-emerald-400">At Park</span>'
-    : '🏠 Mode: <span class="text-purple-400">Spectator (Home)</span>';
+    ? '📍 <span class="text-emerald-400">At Park</span>'
+    : '🏠 <span class="text-purple-400">Spectator</span>';
 }
 
 function populateHeadingDropdown() {
@@ -1194,7 +1201,27 @@ function selectPark(parkId) {
   broadcastState('MOVE');
 }
 
-// Tabs (clears unread chat badge when opening Chat tab)
+// Mobile Full-Map Toggle & Resize Fix
+let isMobileFullMap = false;
+document.getElementById('toggleFullMapBtn').addEventListener('click', () => {
+  isMobileFullMap = !isMobileFullMap;
+  const panel = document.getElementById('sidePanel');
+  const btn = document.getElementById('toggleFullMapBtn');
+  if (isMobileFullMap) {
+    panel.classList.add('hidden', 'md:flex');
+    btn.textContent = '📋 Show Menu';
+  } else {
+    panel.classList.remove('hidden', 'md:flex');
+    btn.textContent = '⤢ Full Map';
+  }
+  setTimeout(() => { if (lfMap) lfMap.invalidateSize(); }, 60);
+});
+
+window.addEventListener('resize', () => {
+  if (lfMap) lfMap.invalidateSize();
+});
+
+// Tabs
 document.querySelectorAll('.tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     state.activeTab = btn.dataset.tab;
