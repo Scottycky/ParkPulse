@@ -1,0 +1,1415 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ParkPulse — Group Park Tracker Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    body { background: #0b0f19; color: #f3f4f6; font-family: Inter, system-ui, -apple-system, sans-serif; }
+    .custom-pin { display: flex; flex-direction: column; align-items: center; width: max-content; transform: translate(-50%, -100%); pointer-events: auto; cursor: pointer; }
+    .pin-bubble { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 9999px; background: rgba(15, 23, 42, 0.94); border: 2px solid #38bdf8; box-shadow: 0 4px 14px rgba(0,0,0,0.6); white-space: nowrap; }
+    .pin-status { margin-top: 2px; padding: 1px 6px; border-radius: 6px; background: rgba(15, 23, 42, 0.88); font-size: 10px; color: #cbd5e1; max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .chat-float-bubble {
+      position: relative;
+      margin-bottom: 7px;
+      padding: 5px 10px;
+      border-radius: 12px;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.3;
+      width: max-content;
+      max-width: 210px;
+      white-space: normal;
+      overflow-wrap: break-word;
+      text-align: center;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+      border: 2px solid #38bdf8;
+    }
+    .chat-float-bubble::after {
+      content: '';
+      position: absolute;
+      bottom: -7px;
+      left: 50%;
+      transform: translateX(-50%);
+      border-width: 6px 6px 0 6px;
+      border-style: solid;
+      border-color: #38bdf8 transparent transparent transparent;
+    }
+    .arrival-zone-ring {
+      width: 56px;
+      height: 56px;
+      border-radius: 9999px;
+      border: 2px dashed #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .ping-ring { width: 44px; height: 44px; border-radius: 9999px; border: 3px solid #f43f5e; background: rgba(244, 63, 94, 0.25); animation: pulsePing 1.4s ease-out infinite; transform: translate(-50%, -50%); pointer-events: none; }
+    @keyframes pulsePing { 0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; } 100% { transform: translate(-50%, -50%) scale(2.1); opacity: 0; } }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 999px; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden">
+
+  <!-- TOP HEADER -->
+  <header class="h-14 bg-slate-900 border-b border-slate-800 px-4 flex items-center justify-between gap-3 shrink-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-lg shadow">🎢</div>
+      <div>
+        <h1 class="font-bold text-sm tracking-tight text-white leading-none">ParkPulse <span class="text-[10px] font-medium px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 ml-1">PROTOTYPE</span></h1>
+        <p class="text-[11px] text-slate-400">Six Flags &amp; Cedar Fair Live Group Tracker</p>
+      </div>
+
+      <!-- Park Selector -->
+      <select id="parkSelect" class="ml-3 bg-slate-800 border border-slate-700 text-xs rounded-lg px-2.5 py-1.5 text-slate-100 focus:outline-none focus:border-sky-500"></select>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Spectator vs In-Park Mode -->
+      <button id="modeBtn" class="text-xs px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 hover:bg-slate-700 font-medium flex items-center gap-1.5"></button>
+
+      <!-- Check In & Notify Friends -->
+      <button id="checkInBtn" class="text-xs px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shadow flex items-center gap-1.5">
+        📍 Check In &amp; Notify Friends
+      </button>
+
+      <!-- Simulate Friend Walk -->
+      <button id="simWalkBtn" title="Move simulated friends along real walkways" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+        🚶 Sim Walk
+      </button>
+
+      <!-- App & Map Settings -->
+      <button id="settingsBtn" class="text-xs px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+        ⚙️ Settings
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div class="flex-1 flex overflow-hidden">
+
+    <!-- LEFT SIDEBAR -->
+    <aside class="w-96 bg-slate-900 border-r border-slate-800 flex flex-col shrink-0 z-10">
+      <!-- Sidebar Tabs -->
+      <nav class="grid grid-cols-4 border-b border-slate-800 text-xs font-medium">
+        <button data-tab="people" class="tab-btn py-2.5 border-b-2 border-sky-500 text-sky-400">👥 Group</button>
+        <button data-tab="rides" class="tab-btn py-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200">🎡 Rides</button>
+        <button data-tab="chat" class="tab-btn py-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200 flex items-center justify-center gap-1">
+          <span>💬 Chat</span>
+          <span id="unreadChatBadge" class="hidden px-1.5 py-0.5 rounded-full bg-rose-500 text-white text-[10px] font-bold leading-none">0</span>
+        </button>
+        <button data-tab="photos" class="tab-btn py-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200">📸 FunPix</button>
+      </nav>
+
+      <!-- TAB 1: GROUP & MY STATUS -->
+      <section id="tab-people" class="tab-panel flex-1 overflow-y-auto p-3 space-y-4">
+        <!-- My Controls Card -->
+        <div class="bg-slate-800/70 border border-slate-700/80 rounded-xl p-3 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">My Profile &amp; Status</span>
+            <select id="visibilitySelect" class="text-[11px] bg-slate-900 border border-slate-700 rounded px-2 py-0.5 text-slate-200">
+              <option value="friends">🔒 Friends Only</option>
+              <option value="public">🌎 Public (All Users)</option>
+              <option value="hidden">👻 Hidden</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-12 gap-2">
+            <input id="myNameInput" type="text" class="col-span-6 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" placeholder="Your Name" />
+            <select id="myIconSelect" class="col-span-3 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-1.5 text-xs">
+              <option value="🎢">🎢</option>
+              <option value="🤠">🤠</option>
+              <option value="🦊">🦊</option>
+              <option value="⚡">⚡</option>
+              <option value="🍕">🍕</option>
+              <option value="👾">👾</option>
+              <option value="🦄">🦄</option>
+            </select>
+            <input id="myColorInput" type="color" class="col-span-3 h-8 w-full bg-slate-900 border border-slate-700 rounded-lg cursor-pointer p-0.5" value="#38bdf8" />
+          </div>
+
+          <input id="myStatusInput" type="text" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" placeholder='Status (e.g. "Grabbing funnel cake!")' />
+
+          <div class="flex gap-2">
+            <select id="headingToSelect" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+              <option value="">Not heading to a ride</option>
+            </select>
+            <button id="clearHeadingBtn" class="text-xs px-2.5 py-1.5 bg-slate-700 hover:bg-slate-600 rounded-lg">Clear</button>
+          </div>
+
+          <p class="text-[11px] text-slate-400">💡 <strong>Tip:</strong> Click on the map to walk! Reaching the dashed blue circle around your target ride automatically clears your <em>Heading To</em> status.</p>
+        </div>
+
+        <!-- Visible Users List -->
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">People at This Park</h2>
+            <span id="visibleCount" class="text-[11px] text-slate-400">0 visible</span>
+          </div>
+          <div id="usersList" class="space-y-2"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: RIDES & LIVE WAITS -->
+      <section id="tab-rides" class="tab-panel hidden flex-1 overflow-y-auto p-3 space-y-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Attraction Wait Times</h2>
+            <p id="waitSourceLabel" class="text-[10px] text-slate-500">Powered by ThemeParks.wiki</p>
+          </div>
+          <button id="simWaitsBtn" class="text-[11px] px-2.5 py-1 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/30 hover:bg-amber-500/30">
+            🎲 Sim Waits
+          </button>
+        </div>
+        <input id="rideSearchInput" type="text" placeholder="Filter rides..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs" />
+        <div id="ridesList" class="space-y-1.5"></div>
+      </section>
+
+      <!-- TAB 3: CHAT & PING SYSTEM -->
+      <section id="tab-chat" class="tab-panel hidden flex-1 flex flex-col overflow-hidden">
+        <div class="p-3 border-b border-slate-800 space-y-2">
+          <div class="flex gap-2 items-center">
+            <select id="pingSoundSelect" class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-xs text-slate-200">
+              <option value="park_chime">🎶 ParkPulse Chime (Default)</option>
+              <option value="radar">📡 Map Radar Echo</option>
+              <option value="urgent">🚨 Urgent Double-Chirp</option>
+              <option value="coaster">🎢 Coaster Drop Whoop</option>
+            </select>
+            <button id="testPingSoundBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-xs font-medium">
+              🔊 Test
+            </button>
+          </div>
+          <button id="sendPingBtn" class="w-full py-2 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-semibold text-white shadow">
+            📡 Ping My Location to Group
+          </button>
+        </div>
+        <div id="chatMessages" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+        <form id="chatForm" class="p-3 border-t border-slate-800 flex gap-2">
+          <input id="chatInput" type="text" placeholder="Message group or spectator friends..." class="flex-1 bg-slate-800 border border-slate-700 rounded-lg px-3 py-1.5 text-xs focus:outline-none focus:border-sky-500" />
+          <button type="submit" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold">Send</button>
+        </form>
+      </section>
+
+      <!-- TAB 4: FUNPIX & DAY PHOTOS -->
+      <section id="tab-photos" class="tab-panel hidden flex-1 overflow-y-auto p-3 space-y-3">
+        <form id="photoForm" class="bg-slate-800/70 border border-slate-700 rounded-xl p-3 space-y-2">
+          <div class="text-xs font-semibold text-slate-300">Upload Ride Photo / FunPix</div>
+          <input id="photoFileInput" type="file" accept="image/*" required class="w-full text-xs text-slate-400 file:mr-2 file:py-1 file:px-2.5 file:rounded-lg file:border-0 file:text-xs file:bg-sky-600 file:text-white hover:file:bg-sky-500" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="photoRideInput" type="text" placeholder="Ride name (e.g. Fury 325)" class="bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+            <label class="flex items-center gap-1.5 text-xs text-slate-300 px-1">
+              <input id="photoFunpixCheck" type="checkbox" class="rounded" /> Official FunPix
+            </label>
+          </div>
+          <input id="photoCaptionInput" type="text" placeholder="Caption..." class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs" />
+          <button type="submit" class="w-full py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-xs font-semibold">📌 Post &amp; Pin on Park Map</button>
+        </form>
+        <div id="photosGrid" class="grid grid-cols-2 gap-2"></div>
+      </section>
+    </aside>
+
+    <!-- RIGHT MAP CANVAS -->
+    <main class="flex-1 relative bg-slate-950">
+      <div id="mapContainer" class="w-full h-full"></div>
+
+      <!-- Floating Status HUD -->
+      <div class="absolute top-3 left-3 flex flex-wrap gap-2 pointer-events-none z-[400]">
+        <span id="mapEngineBadge" class="px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-slate-200 shadow"></span>
+        <span id="walkwayStatusBadge" class="px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-emerald-300 shadow">Loading park paths...</span>
+        <span class="px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-sky-300 shadow">🔄 Multi-Tab Sync Active</span>
+      </div>
+
+      <!-- Toast / Push Notification Stack -->
+      <div id="toastContainer" class="absolute top-3 right-3 w-80 space-y-2 z-[500] pointer-events-none"></div>
+    </main>
+  </div>
+
+  <!-- APP & MAP SETTINGS MODAL -->
+  <div id="settingsModal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm z-[1000] flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-5 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center">
+        <h3 class="font-bold text-base">App &amp; Map Settings</h3>
+        <button id="closeSettingsBtn" class="text-slate-400 hover:text-white text-lg">✕</button>
+      </div>
+
+      <!-- Chat Bubble Duration Setting -->
+      <div class="space-y-1.5 bg-slate-800/60 border border-slate-700/80 rounded-xl p-3">
+        <label for="chatBubbleSecondsInput" class="block text-xs font-semibold text-slate-200">
+          💬 Map Chat Bubble Duration (seconds)
+        </label>
+        <div class="flex items-center gap-2">
+          <input id="chatBubbleSecondsInput" type="number" min="0" max="300" step="1" class="w-24 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold text-sky-300" />
+          <span class="text-[11px] text-slate-400">seconds above the map icon (0 = off)</span>
+        </div>
+      </div>
+
+      <!-- Google Maps API Key Setting -->
+      <div class="space-y-2">
+        <label for="gmapsKeyInput" class="block text-xs font-semibold text-slate-300">Google Maps JavaScript API Key (Optional)</label>
+        <input id="gmapsKeyInput" type="text" placeholder="AIzaSy..." class="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-xs font-mono" />
+        <p class="text-[11px] text-slate-400">
+          When set, the prototype switches to the official <strong>Google Maps JS API (Hybrid Satellite)</strong> base map while keeping all custom icons and real-path polylines on top. Leave blank to use the instant zero-key Satellite Preview.
+        </p>
+      </div>
+
+      <div class="bg-slate-800/80 rounded-xl p-3 text-xs text-slate-300 space-y-1">
+        <div class="font-semibold text-sky-300">🧪 Test Cross-Device Communication</div>
+        <p class="text-[11px] text-slate-400">Open this exact URL in a <strong>second browser tab</strong>, change your name/mode, and send a chat message or ping to watch live syncing between versions.</p>
+      </div>
+
+      <div class="flex justify-end gap-2">
+        <button id="clearGmapsKeyBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs">Reset Map Key</button>
+        <button id="saveSettingsBtn" class="px-4 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-semibold">Save Settings</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ============================================================================
+// 1. SIX FLAGS & CEDAR FAIR PARK CATALOG
+// ============================================================================
+const PARKS = [
+  { id: 'cedar-point', name: 'Cedar Point', chain: 'Cedar Fair', lat: 41.4822, lng: -82.6835, zoom: 16 },
+  { id: 'kings-island', name: 'Kings Island', chain: 'Cedar Fair', lat: 39.3447, lng: -84.2686, zoom: 16 },
+  { id: 'carowinds', name: 'Carowinds', chain: 'Cedar Fair', lat: 35.1045, lng: -80.9394, zoom: 16 },
+  { id: 'knotts', name: "Knott's Berry Farm", chain: 'Cedar Fair', lat: 33.8442, lng: -118.0002, zoom: 17 },
+  { id: 'kings-dominion', name: 'Kings Dominion', chain: 'Cedar Fair', lat: 37.8400, lng: -77.4443, zoom: 16 },
+  { id: 'canadas-wonderland', name: "Canada's Wonderland", chain: 'Cedar Fair', lat: 43.8430, lng: -79.5390, zoom: 16 },
+  { id: 'dorney-park', name: 'Dorney Park', chain: 'Cedar Fair', lat: 40.5784, lng: -75.5335, zoom: 16 },
+  { id: 'californias-great-america', name: "California's Great America", chain: 'Cedar Fair', lat: 37.3978, lng: -121.9742, zoom: 16 },
+  { id: 'sf-magic-mountain', name: 'Six Flags Magic Mountain', chain: 'Six Flags', lat: 34.4254, lng: -118.5972, zoom: 16 },
+  { id: 'sf-great-adventure', name: 'Six Flags Great Adventure', chain: 'Six Flags', lat: 40.1375, lng: -74.4408, zoom: 16 },
+  { id: 'sf-great-america', name: 'Six Flags Great America', chain: 'Six Flags', lat: 42.3703, lng: -87.9359, zoom: 16 },
+  { id: 'sf-over-texas', name: 'Six Flags Over Texas', chain: 'Six Flags', lat: 32.7550, lng: -97.0704, zoom: 16 },
+  { id: 'sf-fiesta-texas', name: 'Six Flags Fiesta Texas', chain: 'Six Flags', lat: 29.5997, lng: -98.6090, zoom: 16 },
+  { id: 'sf-over-georgia', name: 'Six Flags Over Georgia', chain: 'Six Flags', lat: 33.7676, lng: -84.5514, zoom: 16 },
+  { id: 'sf-new-england', name: 'Six Flags New England', chain: 'Six Flags', lat: 42.0378, lng: -72.6152, zoom: 16 },
+  { id: 'sf-st-louis', name: 'Six Flags St. Louis', chain: 'Six Flags', lat: 38.5133, lng: -90.6751, zoom: 16 },
+];
+
+const FALLBACK_RIDES = (park) => [
+  { id: 'fb-1', name: `${park.name} Hyper Coaster`, status: 'OPERATING', waitMinutes: 35, lat: park.lat + 0.0018, lng: park.lng - 0.0015 },
+  { id: 'fb-2', name: 'Main Midway Ferris Wheel', status: 'OPERATING', waitMinutes: 15, lat: park.lat - 0.0007, lng: park.lng + 0.0012 },
+  { id: 'fb-3', name: 'Timberline Wooden Coaster', status: 'OPERATING', waitMinutes: 45, lat: park.lat + 0.0011, lng: park.lng + 0.0021 },
+  { id: 'fb-4', name: 'Sky Screamer Tower', status: 'DOWN', waitMinutes: null, lat: park.lat - 0.0014, lng: park.lng - 0.0016 },
+];
+
+// ============================================================================
+// 2. STATE & MULTI-TAB REAL-TIME SYNC (BroadcastChannel)
+// ============================================================================
+const TAB_ID = 'user_' + Math.random().toString(36).slice(2, 8);
+const BASE_TITLE = 'ParkPulse — Group Park Tracker Prototype';
+const ARRIVAL_RADIUS_METERS = 50; // Auto-clear "Heading To" within 50m (~160ft) of target ride
+const syncChannel = new BroadcastChannel('parkpulse_proto_v1');
+
+const savedBubbleSec = localStorage.getItem('pp_chat_bubble_sec');
+
+const state = {
+  parkId: PARKS[0].id,
+  atPark: true,
+  activeTab: 'people',
+  unreadChatCount: 0,
+  simulateWaits: false,
+  gmapsKey: localStorage.getItem('pp_gmaps_key') || '',
+  chatBubbleSeconds: savedBubbleSec !== null ? Math.max(0, Number(savedBubbleSec)) : 10,
+  rides: [],
+  walkwayGraph: null,
+  activePings: [],
+  me: {
+    id: TAB_ID,
+    name: localStorage.getItem('pp_name') || ('Alex-' + TAB_ID.slice(-3)),
+    icon: localStorage.getItem('pp_icon') || '🎢',
+    color: localStorage.getItem('pp_color') || '#38bdf8',
+    pingSound: localStorage.getItem('pp_ping_sound') || 'park_chime',
+    visibility: 'friends',
+    isCheckedIn: false,
+    atPark: true,
+    isFriend: true,
+    status: 'Just arrived near the entrance',
+    lastChat: null,
+    headingToId: '',
+    headingToName: '',
+    headingToLat: null,
+    headingToLng: null,
+    lat: PARKS[0].lat - 0.0015,
+    lng: PARKS[0].lng + 0.0005,
+    updatedAt: Date.now(),
+  },
+  peers: {},
+  messages: [
+    { id: 'm1', type: 'chat', sender: 'Maya', icon: '🦊', color: '#f59e0b', text: 'We are grabbing Dippin Dots near the front midway!', ts: Date.now() - 180000 },
+  ],
+  photos: [],
+};
+
+function seedSimulatedFriends(park) {
+  state.peers['sim_maya'] = {
+    id: 'sim_maya', name: 'Maya', icon: '🦊', color: '#f59e0b',
+    visibility: 'friends', isCheckedIn: true, atPark: true, isFriend: true,
+    parkId: park.id, status: 'In line for snacks', lastChat: null,
+    lat: park.lat + 0.0012, lng: park.lng + 0.0008,
+    headingToName: '', headingToLat: null, headingToLng: null, updatedAt: Date.now()
+  };
+  state.peers['sim_jordan'] = {
+    id: 'sim_jordan', name: 'Jordan (Home)', icon: '👾', color: '#a855f7',
+    visibility: 'public', isCheckedIn: false, atPark: false, isFriend: true,
+    parkId: park.id, status: 'Watching from home!', lastChat: null,
+    lat: null, lng: null, updatedAt: Date.now()
+  };
+}
+seedSimulatedFriends(PARKS[0]);
+
+function broadcastState(eventType, payload = {}) {
+  syncChannel.postMessage({
+    eventType,
+    senderId: TAB_ID,
+    parkId: state.parkId,
+    user: { ...state.me, parkId: state.parkId, atPark: state.atPark },
+    payload,
+  });
+}
+
+function scheduleBubbleCleanup() {
+  if (state.chatBubbleSeconds > 0) {
+    setTimeout(() => renderMapLayers(), state.chatBubbleSeconds * 1000 + 80);
+  }
+}
+
+function renderUnreadChatBadge() {
+  const badge = document.getElementById('unreadChatBadge');
+  if (state.unreadChatCount > 0) {
+    badge.textContent = state.unreadChatCount > 99 ? '99+' : String(state.unreadChatCount);
+    badge.classList.remove('hidden');
+    document.title = `(${state.unreadChatCount}) ${BASE_TITLE}`;
+  } else {
+    badge.classList.add('hidden');
+    document.title = BASE_TITLE;
+  }
+}
+
+function clearUnreadChat() {
+  if (state.unreadChatCount > 0) {
+    state.unreadChatCount = 0;
+    renderUnreadChatBadge();
+  }
+}
+
+function handleIncomingChat(chatMsg, senderId) {
+  state.messages.push(chatMsg);
+  if (state.peers[senderId]) {
+    state.peers[senderId].lastChat = { text: chatMsg.text, ts: chatMsg.ts };
+  }
+
+  playChatSound('incoming');
+
+  if (state.activeTab !== 'chat' || document.hidden) {
+    state.unreadChatCount += 1;
+    renderUnreadChatBadge();
+    showPushNotification(`💬 Unread message from ${chatMsg.sender}`, chatMsg.text, 'sky');
+  }
+
+  scheduleBubbleCleanup();
+  renderChat();
+  renderUsersList();
+  renderMapLayers();
+}
+
+const SIM_MAYA_CHATS = [
+  'Anyone want funnel cake? Line is super short!',
+  'We just got off the coaster—meet by the exit!',
+  'Watch out, huge crowd walking down the midway right now.',
+  'Where is everyone heading next?',
+];
+let simChatIndex = 0;
+
+function simulateFriendChat() {
+  const maya = state.peers['sim_maya'];
+  if (!maya) return;
+  const text = SIM_MAYA_CHATS[simChatIndex % SIM_MAYA_CHATS.length];
+  simChatIndex += 1;
+  const msg = {
+    id: 'sim_m_' + Date.now(),
+    type: 'chat',
+    sender: maya.name,
+    icon: maya.icon,
+    color: maya.color,
+    text,
+    ts: Date.now(),
+  };
+  handleIncomingChat(msg, 'sim_maya');
+}
+
+syncChannel.onmessage = (e) => {
+  const msg = e.data;
+  if (!msg || msg.senderId === TAB_ID) return;
+
+  if (msg.user) {
+    state.peers[msg.senderId] = msg.user;
+  }
+
+  if (msg.eventType === 'CHECK_IN' && msg.parkId === state.parkId) {
+    const p = PARKS.find(x => x.id === msg.parkId);
+    showPushNotification(`🎢 ${msg.user.name} checked in!`, `Just arrived at ${p?.name || msg.parkId}`, 'emerald');
+    playTone(660, 0.12);
+  } else if (msg.eventType === 'PING' && msg.parkId === state.parkId) {
+    const { lat, lng, text, sound } = msg.payload;
+    addPingEffect(lat, lng);
+    state.messages.push({ id: 'p_' + Date.now(), type: 'ping', sender: msg.user.name, icon: msg.user.icon, color: msg.user.color, text, lat, lng, ts: Date.now() });
+    showPushNotification(`📡 Ping from ${msg.user.name}`, text, 'rose');
+    playPingSound(sound || msg.user.pingSound || 'park_chime');
+    renderChat();
+  } else if (msg.eventType === 'CHAT' && msg.parkId === state.parkId) {
+    handleIncomingChat(msg.payload, msg.senderId);
+    return;
+  } else if (msg.eventType === 'PHOTO' && msg.parkId === state.parkId) {
+    state.photos.unshift(msg.payload);
+    renderPhotos();
+    renderMapLayers();
+  }
+
+  renderUsersList();
+  renderMapLayers();
+};
+
+// ============================================================================
+// 3. REAL-PATH A* ROUTING & OPENSTREETMAP OVERPASS FETCHER
+// ============================================================================
+function haversineMeters(a, b) {
+  const R = 6371000, rad = d => d * Math.PI / 180;
+  const dLat = rad(b.lat - a.lat), dLng = rad(b.lng - a.lng);
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+async function fetchParkWalkways(park) {
+  const badge = document.getElementById('walkwayStatusBadge');
+  badge.textContent = '⏳ Loading real park walkways (OSM)...';
+  badge.className = 'px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-amber-300 shadow';
+
+  const query = `[out:json][timeout:12];(way["highway"~"footway|pedestrian|path|steps|service"](around:1200,${park.lat},${park.lng}););(._;>;);out body;`;
+  try {
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: 'data=' + encodeURIComponent(query),
+    });
+    if (!res.ok) throw new Error('Overpass HTTP ' + res.status);
+    const data = await res.json();
+
+    const nodes = {};
+    const edges = {};
+    for (const el of data.elements) {
+      if (el.type === 'node') {
+        nodes[el.id] = { lat: el.lat, lng: el.lon };
+        edges[el.id] = [];
+      }
+    }
+    for (const el of data.elements) {
+      if (el.type === 'way' && Array.isArray(el.nodes)) {
+        for (let i = 0; i < el.nodes.length - 1; i++) {
+          const a = el.nodes[i], b = el.nodes[i + 1];
+          if (nodes[a] && nodes[b]) {
+            const dist = haversineMeters(nodes[a], nodes[b]);
+            edges[a].push({ to: b, dist });
+            edges[b].push({ to: a, dist });
+          }
+        }
+      }
+    }
+
+    const nodeCount = Object.keys(nodes).length;
+    if (nodeCount > 20) {
+      state.walkwayGraph = { nodes, edges };
+      badge.textContent = `🥾 Real Park Paths Ready (${nodeCount} nodes)`;
+      badge.className = 'px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-emerald-300 shadow';
+    } else {
+      throw new Error('Few nodes');
+    }
+  } catch (err) {
+    state.walkwayGraph = null;
+    badge.textContent = '📏 Direct Path Fallback (OSM busy)';
+    badge.className = 'px-2.5 py-1 rounded-full bg-slate-900/90 border border-slate-700 text-[11px] font-medium text-slate-300 shadow';
+  }
+  renderMapLayers();
+}
+
+function findNearestNode(pt, nodes) {
+  let best = null, bestD = Infinity;
+  for (const id in nodes) {
+    const d = haversineMeters(pt, nodes[id]);
+    if (d < bestD) { bestD = d; best = id; }
+  }
+  return best;
+}
+
+function routeAlongWalkways(start, dest) {
+  const graph = state.walkwayGraph;
+  if (!graph) return [start, dest];
+
+  const startId = findNearestNode(start, graph.nodes);
+  const goalId = findNearestNode(dest, graph.nodes);
+  if (!startId || !goalId) return [start, dest];
+
+  const open = new Set([startId]);
+  const cameFrom = new Map();
+  const gScore = new Map([[startId, 0]]);
+  const fScore = new Map([[startId, haversineMeters(graph.nodes[startId], graph.nodes[goalId])]]);
+
+  let iterations = 0;
+  while (open.size > 0 && iterations++ < 4000) {
+    let current = null, lowF = Infinity;
+    for (const id of open) {
+      const f = fScore.get(id) ?? Infinity;
+      if (f < lowF) { lowF = f; current = id; }
+    }
+    if (current === goalId) {
+      const path = [];
+      let c = current;
+      while (c) { path.unshift(graph.nodes[c]); c = cameFrom.get(c); }
+      return [start, ...path, dest];
+    }
+    open.delete(current);
+    for (const edge of graph.edges[current] || []) {
+      const tentG = (gScore.get(current) ?? Infinity) + edge.dist;
+      if (tentG < (gScore.get(edge.to) ?? Infinity)) {
+        cameFrom.set(edge.to, current);
+        gScore.set(edge.to, tentG);
+        fScore.set(edge.to, tentG + haversineMeters(graph.nodes[edge.to], graph.nodes[goalId]));
+        open.add(edge.to);
+      }
+    }
+  }
+  return [start, dest];
+}
+
+// ============================================================================
+// 4. THEMEPARKS.WIKI LIVE WAIT TIMES LOADER
+// ============================================================================
+let tpDestinationsCache = null;
+
+async function fetchLiveParkRides(park) {
+  const label = document.getElementById('waitSourceLabel');
+  label.textContent = 'Fetching live rides from ThemeParks.wiki...';
+
+  try {
+    if (!tpDestinationsCache) {
+      const dRes = await fetch('https://api.themeparks.wiki/v1/destinations');
+      tpDestinationsCache = (await dRes.json()).destinations || [];
+    }
+
+    const norm = s => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const target = norm(park.name);
+    let matchedParkId = null;
+
+    for (const dest of tpDestinationsCache) {
+      for (const p of dest.parks || []) {
+        if (norm(p.name).includes(target) || target.includes(norm(p.name))) {
+          matchedParkId = p.id;
+          break;
+        }
+      }
+      if (matchedParkId) break;
+    }
+
+    if (!matchedParkId) throw new Error('Park ID not matched');
+
+    const [childrenRes, liveRes] = await Promise.all([
+      fetch(`https://api.themeparks.wiki/v1/entity/${matchedParkId}/children`),
+      fetch(`https://api.themeparks.wiki/v1/entity/${matchedParkId}/live`),
+    ]);
+    const childrenJson = await childrenRes.json();
+    const liveJson = await liveRes.json();
+
+    const coords = new Map();
+    for (const c of childrenJson.children || []) {
+      if (c.entityType === 'ATTRACTION' && c.location?.latitude) {
+        coords.set(c.id, { lat: c.location.latitude, lng: c.location.longitude });
+      }
+    }
+
+    const rides = (liveJson.liveData || [])
+      .filter(x => x.entityType === 'ATTRACTION')
+      .map(x => {
+        const loc = coords.get(x.id);
+        return {
+          id: x.id,
+          name: x.name,
+          status: x.status || 'CLOSED',
+          waitMinutes: x.queue?.STANDBY?.waitTime ?? null,
+          lat: loc ? loc.lat : park.lat + (Math.random() - 0.5) * 0.004,
+          lng: loc ? loc.lng : park.lng + (Math.random() - 0.5) * 0.004,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    state.rides = rides.length ? rides : FALLBACK_RIDES(park);
+    label.textContent = `Live data via ThemeParks.wiki (${state.rides.length} rides)`;
+  } catch (err) {
+    state.rides = FALLBACK_RIDES(park);
+    label.textContent = 'Sample rides loaded (API offline/CORS)';
+  }
+
+  populateHeadingDropdown();
+  renderRidesList();
+  renderMapLayers();
+}
+
+// ============================================================================
+// 5. DUAL MAP ADAPTER (Google Maps Hybrid JS API OR Leaflet Satellite Preview)
+// ============================================================================
+let mapMode = 'leaflet';
+let lfMap = null, lfLayerGroup = null;
+let gmMap = null, gmOverlays = [], gmPolylines = [];
+
+function initMap(park) {
+  const container = document.getElementById('mapContainer');
+  const badge = document.getElementById('mapEngineBadge');
+  container.innerHTML = '';
+  lfMap = null; gmMap = null;
+
+  if (state.gmapsKey) {
+    loadGoogleMapsAndInit(park, container, badge);
+  } else {
+    initLeafletMap(park, container, badge);
+  }
+}
+
+function initLeafletMap(park, container, badge) {
+  mapMode = 'leaflet';
+  badge.textContent = '🛰️ Satellite Preview (Add Google Maps Key in ⚙️)';
+  lfMap = L.map(container, { zoomControl: true }).setView([park.lat, park.lng], park.zoom);
+
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, attribution: 'Esri Satellite'
+  }).addTo(lfMap);
+  L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+    maxZoom: 19, opacity: 0.45
+  }).addTo(lfMap);
+
+  lfLayerGroup = L.layerGroup().addTo(lfMap);
+  lfMap.on('click', (e) => handleMapClick(e.latlng.lat, e.latlng.lng));
+  renderMapLayers();
+}
+
+function loadGoogleMapsAndInit(park, container, badge) {
+  const startGM = () => {
+    mapMode = 'gmaps';
+    badge.textContent = '🗺️ Google Maps Hybrid (Official)';
+    gmMap = new google.maps.Map(container, {
+      center: { lat: park.lat, lng: park.lng },
+      zoom: park.zoom,
+      mapTypeId: 'hybrid',
+      tilt: 0,
+      disableDefaultUI: false,
+    });
+    gmMap.addListener('click', (e) => handleMapClick(e.latLng.lat(), e.latLng.lng()));
+    renderMapLayers();
+  };
+
+  if (window.google?.maps) {
+    startGM();
+    return;
+  }
+
+  window.__initGM = startGM;
+  const script = document.createElement('script');
+  script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(state.gmapsKey)}&callback=__initGM`;
+  script.onerror = () => {
+    showPushNotification('Google Maps Key Error', 'Falling back to Satellite Preview.', 'rose');
+    initLeafletMap(park, container, badge);
+  };
+  document.head.appendChild(script);
+}
+
+function panMapTo(lat, lng) {
+  if (mapMode === 'leaflet' && lfMap) lfMap.setView([lat, lng], 17, { animate: true });
+  if (mapMode === 'gmaps' && gmMap) { gmMap.panTo({ lat, lng }); gmMap.setZoom(17); }
+}
+
+function createGoogleHtmlOverlay(lat, lng, html, onClick, zIndex = 0, interactive = true) {
+  class HtmlMarker extends google.maps.OverlayView {
+    onAdd() {
+      this.div = document.createElement('div');
+      this.div.style.position = 'absolute';
+      if (zIndex) this.div.style.zIndex = String(zIndex);
+      if (!interactive) this.div.style.pointerEvents = 'none';
+      this.div.innerHTML = html;
+      if (onClick && interactive) this.div.addEventListener('click', (e) => { e.stopPropagation(); onClick(); });
+      const pane = interactive ? this.getPanes().overlayMouseTarget : this.getPanes().overlayLayer;
+      pane.appendChild(this.div);
+    }
+    draw() {
+      const proj = this.getProjection();
+      if (!proj) return;
+      const pt = proj.fromLatLngToDivPixel(new google.maps.LatLng(lat, lng));
+      if (pt) { this.div.style.left = pt.x + 'px'; this.div.style.top = pt.y + 'px'; }
+    }
+    onRemove() { this.div?.remove(); }
+  }
+  const ov = new HtmlMarker();
+  ov.setMap(gmMap);
+  return ov;
+}
+
+function clearMapLayers() {
+  if (mapMode === 'leaflet' && lfLayerGroup) {
+    lfLayerGroup.clearLayers();
+  } else if (mapMode === 'gmaps') {
+    gmOverlays.forEach(o => o.setMap(null));
+    gmPolylines.forEach(p => p.setMap(null));
+    gmOverlays = [];
+    gmPolylines = [];
+  }
+}
+
+function addMarkerToMap(lat, lng, html, onClick, zIndex = 0, interactive = true) {
+  if (mapMode === 'leaflet' && lfLayerGroup) {
+    const icon = L.divIcon({ className: '', html, iconSize: [0, 0] });
+    const m = L.marker([lat, lng], { icon, zIndexOffset: zIndex, interactive }).addTo(lfLayerGroup);
+    if (onClick && interactive) m.on('click', onClick);
+  } else if (mapMode === 'gmaps' && gmMap) {
+    gmOverlays.push(createGoogleHtmlOverlay(lat, lng, html, onClick, zIndex, interactive));
+  }
+}
+
+function addPolylineToMap(points, color) {
+  if (mapMode === 'leaflet' && lfLayerGroup) {
+    L.polyline(points.map(p => [p.lat, p.lng]), {
+      color, weight: 4, dashArray: '8, 6', opacity: 0.92
+    }).addTo(lfLayerGroup);
+  } else if (mapMode === 'gmaps' && gmMap) {
+    const line = new google.maps.Polyline({
+      path: points.map(p => ({ lat: p.lat, lng: p.lng })),
+      strokeColor: color,
+      strokeOpacity: 0.92,
+      strokeWeight: 4,
+      map: gmMap,
+    });
+    gmPolylines.push(line);
+  }
+}
+
+function renderMapLayers() {
+  if (!lfMap && !gmMap) return;
+  clearMapLayers();
+
+  // 0. Arrival Zone Target Ring (around your selected "Heading To" ride)
+  if (state.atPark && state.me.headingToLat && state.me.headingToLng) {
+    addMarkerToMap(
+      state.me.headingToLat,
+      state.me.headingToLng,
+      `<div class="arrival-zone-ring" style="border-color:${state.me.color}"></div>`,
+      null,
+      0,
+      false
+    );
+  }
+
+  // 1. Ride Pins (with wait badges)
+  for (const r of state.rides) {
+    const wait = getEffectiveWait(r);
+    const waitText = wait !== null ? `${wait}m` : (r.status === 'OPERATING' ? 'Open' : 'Closed');
+    const bg = wait !== null ? (wait > 45 ? '#e11d48' : '#0284c7') : '#475569';
+    const html = `
+      <div style="transform:translate(-50%,-50%);cursor:pointer;display:flex;align-items:center;gap:3px;background:${bg};color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:999px;border:1.5px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.6);white-space:nowrap;">
+        <span>🎢</span><span>${escapeHtml(r.name.slice(0, 16))}</span><span style="opacity:.9">· ${waitText}</span>
+      </div>`;
+    addMarkerToMap(r.lat, r.lng, html, () => setHeadingTo(r.id));
+  }
+
+  // 2. Photo / FunPix Pins
+  for (const ph of state.photos) {
+    const html = `
+      <div style="transform:translate(-50%,-100%);cursor:pointer;background:#4f46e5;border:2px solid #fff;border-radius:8px;padding:2px;box-shadow:0 4px 10px rgba(0,0,0,.6);">
+        <img src="${ph.dataUrl}" style="width:28px;height:28px;object-fit:cover;border-radius:5px;display:block;" />
+      </div>`;
+    addMarkerToMap(ph.lat, ph.lng, html, () => showPushNotification(`📸 ${ph.ride || 'Park Photo'}`, ph.caption || `Uploaded by ${ph.uploader}`, 'indigo'));
+  }
+
+  // 3. Visible Users + Real-Path "Heading To" Routes + Timed Chat Bubbles
+  const now = Date.now();
+  const bubbleLimitMs = state.chatBubbleSeconds * 1000;
+  const visibleUsers = getVisibleUsers();
+
+  for (const u of visibleUsers) {
+    if (!u.atPark || !u.lat || !u.lng) continue;
+
+    if (u.headingToLat && u.headingToLng) {
+      const path = routeAlongWalkways({ lat: u.lat, lng: u.lng }, { lat: u.headingToLat, lng: u.headingToLng });
+      addPolylineToMap(path, u.color || '#38bdf8');
+    }
+
+    const showChatBubble =
+      bubbleLimitMs > 0 &&
+      u.lastChat &&
+      (now - u.lastChat.ts) < bubbleLimitMs;
+
+    const headingLine = u.headingToName ? `→ ${u.headingToName}` : u.status;
+    const html = `
+      <div class="custom-pin">
+        ${showChatBubble ? `<div class="chat-float-bubble" style="border-color:${u.color}">💬 ${escapeHtml(u.lastChat.text)}</div>` : ''}
+        <div class="pin-bubble" style="border-color:${u.color}">
+          <span style="font-size:15px">${u.icon}</span>
+          <span style="font-size:11px;font-weight:700;color:#fff">${escapeHtml(u.name)}</span>
+          ${u.isCheckedIn ? '<span title="Checked In" style="font-size:10px">✅</span>' : ''}
+        </div>
+        ${headingLine ? `<div class="pin-status">${escapeHtml(headingLine)}</div>` : ''}
+      </div>`;
+    addMarkerToMap(u.lat, u.lng, html, () => panMapTo(u.lat, u.lng), showChatBubble ? 1000 : 200);
+  }
+
+  // 4. Active Ping Pulse Rings
+  state.activePings = state.activePings.filter(p => now - p.ts < 9000);
+  for (const p of state.activePings) {
+    addMarkerToMap(p.lat, p.lng, `<div class="ping-ring"></div>`, null, 0, false);
+  }
+}
+
+// ============================================================================
+// 6. UI ACTIONS, ARRIVAL GEOFENCE & CUSTOM SOUND SYNTHESIZER
+// ============================================================================
+function getVisibleUsers() {
+  const list = [];
+  if (state.me.visibility !== 'hidden') {
+    list.push({ ...state.me, isMe: true, atPark: state.atPark });
+  }
+  for (const p of Object.values(state.peers)) {
+    if (p.parkId !== state.parkId) continue;
+    if (p.visibility === 'hidden') continue;
+    if (p.visibility === 'friends' && !p.isFriend) continue;
+    list.push(p);
+  }
+  return list;
+}
+
+function getEffectiveWait(ride) {
+  if (state.simulateWaits) {
+    let h = 0;
+    for (let i = 0; i < ride.name.length; i++) h = (h * 31 + ride.name.charCodeAt(i)) % 90;
+    return Math.max(5, Math.round(h / 5) * 5);
+  }
+  return ride.waitMinutes;
+}
+
+function checkMyArrival() {
+  if (!state.me.headingToLat || !state.me.headingToLng) return false;
+  const dist = haversineMeters(
+    { lat: state.me.lat, lng: state.me.lng },
+    { lat: state.me.headingToLat, lng: state.me.headingToLng }
+  );
+  if (dist <= ARRIVAL_RADIUS_METERS) {
+    const arrivedRide = state.me.headingToName;
+    state.me.headingToId = '';
+    state.me.headingToName = '';
+    state.me.headingToLat = null;
+    state.me.headingToLng = null;
+    document.getElementById('headingToSelect').value = '';
+    showPushNotification(`🎉 Arrived at ${arrivedRide}!`, '"Heading To" status automatically cleared.', 'emerald');
+    playTone(783.99, 0.10, 0.00, 'triangle', 0.09);
+    playTone(1046.5, 0.22, 0.09, 'triangle', 0.11);
+    return true;
+  }
+  return false;
+}
+
+function handleMapClick(lat, lng) {
+  if (!state.atPark) {
+    showPushNotification('Spectator Mode', 'Switch to "At Park" mode in the header to move your pin.', 'amber');
+    return;
+  }
+  state.me.lat = lat;
+  state.me.lng = lng;
+  state.me.updatedAt = Date.now();
+  checkMyArrival();
+  broadcastState('MOVE');
+  renderMapLayers();
+  renderUsersList();
+}
+
+function setHeadingTo(rideId) {
+  const ride = state.rides.find(r => r.id === rideId);
+  if (!ride) {
+    state.me.headingToId = '';
+    state.me.headingToName = '';
+    state.me.headingToLat = null;
+    state.me.headingToLng = null;
+  } else {
+    state.me.headingToId = ride.id;
+    state.me.headingToName = ride.name;
+    state.me.headingToLat = ride.lat;
+    state.me.headingToLng = ride.lng;
+    showPushNotification('🥾 Real-Path Route Set', `Heading to ${ride.name}`, 'sky');
+  }
+  document.getElementById('headingToSelect').value = state.me.headingToId;
+  broadcastState('STATUS');
+  renderUsersList();
+  renderMapLayers();
+}
+
+function addPingEffect(lat, lng) {
+  state.activePings.push({ lat, lng, ts: Date.now() });
+  renderMapLayers();
+  setTimeout(renderMapLayers, 9100);
+}
+
+function showPushNotification(title, body, color = 'sky') {
+  const colors = {
+    sky: 'border-sky-500/70 bg-slate-900/95',
+    emerald: 'border-emerald-500/70 bg-slate-900/95',
+    rose: 'border-rose-500/70 bg-slate-900/95',
+    amber: 'border-amber-500/70 bg-slate-900/95',
+    indigo: 'border-indigo-500/70 bg-slate-900/95',
+  };
+  const el = document.createElement('div');
+  el.className = `pointer-events-auto border-l-4 ${colors[color] || colors.sky} rounded-xl p-3 shadow-2xl border border-slate-700/80 transition-all`;
+  el.innerHTML = `<div class="text-xs font-bold text-white">${escapeHtml(title)}</div><div class="text-[11px] text-slate-300 mt-0.5">${escapeHtml(body)}</div>`;
+  const container = document.getElementById('toastContainer');
+  container.prepend(el);
+  setTimeout(() => el.remove(), 5500);
+
+  if (Notification?.permission === 'granted' && document.hidden) {
+    new Notification(title, { body });
+  }
+}
+
+let sharedAudioCtx = null;
+function getAudioCtx() {
+  if (!sharedAudioCtx) {
+    sharedAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (sharedAudioCtx.state === 'suspended') sharedAudioCtx.resume();
+  return sharedAudioCtx;
+}
+
+function playTone(freq, dur, delay = 0, type = 'sine', volume = 0.09) {
+  try {
+    const ctx = getAudioCtx();
+    const start = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, start);
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + dur);
+  } catch {}
+}
+
+function playChatSound(direction = 'incoming') {
+  if (direction === 'outgoing') {
+    playTone(520, 0.06, 0.00, 'sine', 0.04);
+  } else {
+    playTone(587.33, 0.08, 0.00, 'sine', 0.07);
+    playTone(880.00, 0.14, 0.07, 'sine', 0.08);
+  }
+}
+
+function playPingSound(style = 'park_chime') {
+  try {
+    if (style === 'park_chime') {
+      playTone(523.25, 0.18, 0.00, 'triangle', 0.11);
+      playTone(659.25, 0.18, 0.09, 'triangle', 0.11);
+      playTone(783.99, 0.18, 0.18, 'triangle', 0.11);
+      playTone(1046.5, 0.40, 0.27, 'triangle', 0.13);
+    } else if (style === 'radar') {
+      playTone(987.77, 0.45, 0.00, 'sine', 0.13);
+      playTone(987.77, 0.35, 0.24, 'sine', 0.04);
+    } else if (style === 'urgent') {
+      playTone(783.99, 0.09, 0.00, 'square', 0.05);
+      playTone(1046.5, 0.12, 0.09, 'square', 0.05);
+      playTone(783.99, 0.09, 0.26, 'square', 0.05);
+      playTone(1046.5, 0.18, 0.35, 'square', 0.05);
+    } else if (style === 'coaster') {
+      const ctx = getAudioCtx();
+      const now = ctx.currentTime;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(1150, now + 0.25);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.48);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.50);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.52);
+    }
+  } catch {}
+}
+
+// ============================================================================
+// 7. RENDERERS
+// ============================================================================
+function renderParkSelect() {
+  const sel = document.getElementById('parkSelect');
+  const cf = PARKS.filter(p => p.chain === 'Cedar Fair');
+  const sf = PARKS.filter(p => p.chain === 'Six Flags');
+  sel.innerHTML = `
+    <optgroup label="Cedar Fair Parks">${cf.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</optgroup>
+    <optgroup label="Six Flags Parks">${sf.map(p => `<option value="${p.id}">${p.name}</option>`).join('')}</optgroup>
+  `;
+  sel.value = state.parkId;
+}
+
+function renderModeBtn() {
+  const btn = document.getElementById('modeBtn');
+  btn.innerHTML = state.atPark
+    ? '📍 Mode: <span class="text-emerald-400">At Park</span>'
+    : '🏠 Mode: <span class="text-purple-400">Spectator (Home)</span>';
+}
+
+function populateHeadingDropdown() {
+  const sel = document.getElementById('headingToSelect');
+  sel.innerHTML = `<option value="">Not heading to a ride</option>` +
+    state.rides.map(r => `<option value="${r.id}">→ ${escapeHtml(r.name)}</option>`).join('');
+  sel.value = state.me.headingToId;
+}
+
+function renderUsersList() {
+  const list = getVisibleUsers();
+  document.getElementById('visibleCount').textContent = `${list.length} visible`;
+  const container = document.getElementById('usersList');
+
+  container.innerHTML = list.map(u => `
+    <div class="bg-slate-800/60 border border-slate-700/70 rounded-xl p-2.5 flex items-start justify-between gap-2">
+      <div class="flex items-start gap-2.5 min-w-0">
+        <div class="w-9 h-9 rounded-full flex items-center justify-center text-base shrink-0 bg-slate-900 border-2" style="border-color:${u.color}">${u.icon}</div>
+        <div class="min-w-0">
+          <div class="flex items-center gap-1.5">
+            <span class="text-xs font-bold text-white truncate">${escapeHtml(u.name)}${u.isMe ? ' (You)' : ''}</span>
+            <span class="text-[10px] px-1.5 py-0.2 rounded ${u.atPark ? 'bg-emerald-500/20 text-emerald-300' : 'bg-purple-500/20 text-purple-300'}">${u.atPark ? 'In Park' : 'Spectator'}</span>
+            ${u.isCheckedIn ? '<span class="text-[10px]" title="Checked In">✅</span>' : ''}
+          </div>
+          <div class="text-[11px] text-slate-300 truncate">${escapeHtml(u.status || 'No status')}</div>
+          ${u.headingToName ? `<div class="text-[11px] text-sky-400 font-medium truncate">🥾 Heading to: ${escapeHtml(u.headingToName)}</div>` : ''}
+        </div>
+      </div>
+      <div class="flex flex-col gap-1 shrink-0">
+        ${u.atPark && u.lat ? `<button onclick="panMapTo(${u.lat},${u.lng})" class="text-[10px] px-2 py-1 rounded bg-slate-700 hover:bg-slate-600">Find</button>` : ''}
+        ${u.id === 'sim_maya' ? `<button onclick="simulateFriendChat()" class="text-[10px] px-2 py-1 rounded bg-sky-600/80 hover:bg-sky-500 text-white">Sim Chat</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderRidesList() {
+  const q = document.getElementById('rideSearchInput').value.toLowerCase();
+  const filtered = state.rides.filter(r => r.name.toLowerCase().includes(q));
+  document.getElementById('ridesList').innerHTML = filtered.map(r => {
+    const wait = getEffectiveWait(r);
+    const badge = wait !== null
+      ? `<span class="px-2 py-0.5 rounded-full text-[11px] font-bold ${wait > 45 ? 'bg-rose-500/20 text-rose-300' : 'bg-sky-500/20 text-sky-300'}">${wait} min</span>`
+      : `<span class="px-2 py-0.5 rounded-full text-[10px] bg-slate-700 text-slate-300">${r.status}</span>`;
+    return `
+      <div class="bg-slate-800/50 border border-slate-700/60 rounded-lg p-2 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-xs font-semibold text-slate-100 truncate">${escapeHtml(r.name)}</div>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          ${badge}
+          <button onclick="setHeadingTo('${r.id}')" class="text-[11px] px-2 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium">Head Here</button>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderChat() {
+  const container = document.getElementById('chatMessages');
+  container.innerHTML = state.messages.map(m => {
+    const time = new Date(m.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (m.type === 'ping') {
+      return `
+        <div onclick="panMapTo(${m.lat},${m.lng})" class="cursor-pointer bg-rose-500/15 border border-rose-500/40 rounded-xl p-2.5">
+          <div class="flex items-center justify-between text-[11px]">
+            <span class="font-bold text-rose-300">📡 PING from ${escapeHtml(m.sender)}</span>
+            <span class="text-slate-400">${time}</span>
+          </div>
+          <div class="text-xs text-white mt-0.5">${escapeHtml(m.text)} <span class="text-[10px] text-rose-300 underline ml-1">Locate</span></div>
+        </div>`;
+    }
+    return `
+      <div class="bg-slate-800/60 rounded-xl p-2">
+        <div class="flex items-center justify-between text-[11px]">
+          <span class="font-bold" style="color:${m.color || '#38bdf8'}">${m.icon || '💬'} ${escapeHtml(m.sender)}</span>
+          <span class="text-slate-500">${time}</span>
+        </div>
+        <div class="text-xs text-slate-200 mt-0.5">${escapeHtml(m.text)}</div>
+      </div>`;
+  }).join('');
+  container.scrollTop = container.scrollHeight;
+}
+
+function renderPhotos() {
+  const grid = document.getElementById('photosGrid');
+  if (!state.photos.length) {
+    grid.innerHTML = `<div class="col-span-2 text-center text-xs text-slate-500 py-8">No park photos yet. Upload a FunPix or coaster shot above!</div>`;
+    return;
+  }
+  grid.innerHTML = state.photos.map(ph => `
+    <div onclick="panMapTo(${ph.lat},${ph.lng})" class="cursor-pointer bg-slate-800 border border-slate-700 rounded-xl overflow-hidden hover:border-sky-500">
+      <div class="relative">
+        <img src="${ph.dataUrl}" class="w-full h-24 object-cover" />
+        ${ph.isFunpix ? '<span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-indigo-600 text-[9px] font-bold text-white">FunPix</span>' : ''}
+      </div>
+      <div class="p-1.5">
+        <div class="text-[11px] font-semibold text-white truncate">${escapeHtml(ph.ride || 'Park Shot')}</div>
+        <div class="text-[10px] text-slate-400 truncate">${escapeHtml(ph.caption || ph.uploader)}</div>
+      </div>
+    </div>`).join('');
+}
+
+function escapeHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// ============================================================================
+// 8. SWITCHING PARKS & WIRING DOM EVENTS
+// ============================================================================
+function selectPark(parkId) {
+  state.parkId = parkId;
+  const park = PARKS.find(p => p.id === parkId);
+  state.me.lat = park.lat - 0.0014;
+  state.me.lng = park.lng + 0.0005;
+  state.me.headingToId = '';
+  state.me.headingToName = '';
+  state.me.headingToLat = null;
+  state.me.headingToLng = null;
+  state.me.isCheckedIn = false;
+
+  seedSimulatedFriends(park);
+  initMap(park);
+  fetchParkWalkways(park);
+  fetchLiveParkRides(park);
+  renderUsersList();
+  renderPhotos();
+  broadcastState('MOVE');
+}
+
+// Tabs (clears unread chat badge when opening Chat tab)
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.activeTab = btn.dataset.tab;
+    document.querySelectorAll('.tab-btn').forEach(b => {
+      b.classList.remove('border-sky-500', 'text-sky-400');
+      b.classList.add('border-transparent', 'text-slate-400');
+    });
+    btn.classList.add('border-sky-500', 'text-sky-400');
+    btn.classList.remove('border-transparent', 'text-slate-400');
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
+    document.getElementById('tab-' + btn.dataset.tab).classList.remove('hidden');
+
+    if (state.activeTab === 'chat') {
+      clearUnreadChat();
+      renderChat();
+    }
+  });
+});
+
+window.addEventListener('focus', () => {
+  if (state.activeTab === 'chat') clearUnreadChat();
+});
+
+document.getElementById('parkSelect').addEventListener('change', (e) => selectPark(e.target.value));
+
+document.getElementById('modeBtn').addEventListener('click', () => {
+  state.atPark = !state.atPark;
+  renderModeBtn();
+  broadcastState('STATUS');
+  renderUsersList();
+  renderMapLayers();
+});
+
+document.getElementById('checkInBtn').addEventListener('click', async () => {
+  if (Notification?.permission === 'default') await Notification.requestPermission().catch(() => {});
+  state.atPark = true;
+  state.me.isCheckedIn = true;
+  renderModeBtn();
+  const park = PARKS.find(p => p.id === state.parkId);
+  showPushNotification(`✅ Checked into ${park.name}!`, 'Push notification sent to all friends.', 'emerald');
+  playTone(660, 0.14);
+  broadcastState('CHECK_IN');
+  renderUsersList();
+  renderMapLayers();
+});
+
+document.getElementById('simWalkBtn').addEventListener('click', () => {
+  const maya = state.peers['sim_maya'];
+  if (!maya || !state.rides.length) return;
+
+  if (!maya.headingToLat || !maya.headingToLng) {
+    const ride = state.rides[Math.floor(Math.random() * state.rides.length)];
+    maya.headingToName = ride.name;
+    maya.headingToLat = ride.lat;
+    maya.headingToLng = ride.lng;
+    maya.status = `Walking toward ${ride.name}`;
+  } else {
+    maya.lat += (maya.headingToLat - maya.lat) * 0.55;
+    maya.lng += (maya.headingToLng - maya.lng) * 0.55;
+    const dist = haversineMeters({ lat: maya.lat, lng: maya.lng }, { lat: maya.headingToLat, lng: maya.headingToLng });
+    if (dist <= ARRIVAL_RADIUS_METERS) {
+      const arrived = maya.headingToName;
+      maya.headingToName = '';
+      maya.headingToLat = null;
+      maya.headingToLng = null;
+      maya.status = `Arrived at ${arrived}!`;
+      showPushNotification(`🦊 Maya arrived!`, `Reached ${arrived}`, 'sky');
+    }
+  }
+  renderUsersList();
+  renderMapLayers();
+});
+
+// Profile Inputs
+document.getElementById('myNameInput').value = state.me.name;
+document.getElementById('myIconSelect').value = state.me.icon;
+document.getElementById('myColorInput').value = state.me.color;
+document.getElementById('myStatusInput').value = state.me.status;
+
+['myNameInput', 'myIconSelect', 'myColorInput', 'myStatusInput', 'visibilitySelect'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    state.me.name = document.getElementById('myNameInput').value || 'Guest';
+    state.me.icon = document.getElementById('myIconSelect').value;
+    state.me.color = document.getElementById('myColorInput').value;
+    state.me.status = document.getElementById('myStatusInput').value;
+    state.me.visibility = document.getElementById('visibilitySelect').value;
+    localStorage.setItem('pp_name', state.me.name);
+    localStorage.setItem('pp_icon', state.me.icon);
+    localStorage.setItem('pp_color', state.me.color);
+    broadcastState('STATUS');
+    renderUsersList();
+    renderMapLayers();
+  });
+});
+
+document.getElementById('headingToSelect').addEventListener('change', (e) => setHeadingTo(e.target.value));
+document.getElementById('clearHeadingBtn').addEventListener('click', () => setHeadingTo(''));
+
+document.getElementById('simWaitsBtn').addEventListener('click', () => {
+  state.simulateWaits = !state.simulateWaits;
+  document.getElementById('simWaitsBtn').textContent = state.simulateWaits ? '✅ Sim Waits On' : '🎲 Sim Waits';
+  renderRidesList();
+  renderMapLayers();
+});
+
+document.getElementById('rideSearchInput').addEventListener('input', renderRidesList);
+
+// Chat & Unique Ping Sounds
+const pingSoundSelect = document.getElementById('pingSoundSelect');
+pingSoundSelect.value = state.me.pingSound;
+
+pingSoundSelect.addEventListener('change', (e) => {
+  state.me.pingSound = e.target.value;
+  localStorage.setItem('pp_ping_sound', state.me.pingSound);
+  broadcastState('STATUS');
+});
+
+document.getElementById('testPingSoundBtn').addEventListener('click', () => {
+  playPingSound(state.me.pingSound);
+});
+
+document.getElementById('sendPingBtn').addEventListener('click', () => {
+  const text = `Meet up here! (${state.me.status || 'Come find me'})`;
+  addPingEffect(state.me.lat, state.me.lng);
+  const msg = { id: 'p_' + Date.now(), type: 'ping', sender: state.me.name, icon: state.me.icon, color: state.me.color, text, lat: state.me.lat, lng: state.me.lng, ts: Date.now() };
+  state.messages.push(msg);
+  broadcastState('PING', { lat: state.me.lat, lng: state.me.lng, text, sound: state.me.pingSound });
+  playPingSound(state.me.pingSound);
+  renderChat();
+});
+
+document.getElementById('chatForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const input = document.getElementById('chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  const now = Date.now();
+  const msg = { id: 'm_' + now, type: 'chat', sender: state.me.name, icon: state.me.icon, color: state.me.color, text, ts: now };
+  state.messages.push(msg);
+  state.me.lastChat = { text, ts: now };
+  playChatSound('outgoing');
+  broadcastState('CHAT', msg);
+  input.value = '';
+  renderChat();
+  renderMapLayers();
+  scheduleBubbleCleanup();
+});
+
+// FunPix / Photo Upload
+document.getElementById('photoForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const file = document.getElementById('photoFileInput').files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const photo = {
+      id: 'ph_' + Date.now(),
+      uploader: state.me.name,
+      ride: document.getElementById('photoRideInput').value.trim(),
+      isFunpix: document.getElementById('photoFunpixCheck').checked,
+      caption: document.getElementById('photoCaptionInput').value.trim(),
+      lat: state.me.lat,
+      lng: state.me.lng,
+      dataUrl: reader.result,
+    };
+    state.photos.unshift(photo);
+    broadcastState('PHOTO', photo);
+    e.target.reset();
+    renderPhotos();
+    renderMapLayers();
+    showPushNotification('📸 Photo Pinned!', 'Shared with your group & spectators.', 'indigo');
+  };
+  reader.readAsDataURL(file);
+});
+
+// Settings Modal
+const modal = document.getElementById('settingsModal');
+document.getElementById('settingsBtn').addEventListener('click', () => {
+  document.getElementById('chatBubbleSecondsInput').value = state.chatBubbleSeconds;
+  document.getElementById('gmapsKeyInput').value = state.gmapsKey;
+  modal.classList.remove('hidden');
+});
+document.getElementById('closeSettingsBtn').addEventListener('click', () => modal.classList.add('hidden'));
+document.getElementById('clearGmapsKeyBtn').addEventListener('click', () => {
+  localStorage.removeItem('pp_gmaps_key');
+  state.gmapsKey = '';
+  modal.classList.add('hidden');
+  initMap(PARKS.find(p => p.id === state.parkId));
+});
+document.getElementById('saveSettingsBtn').addEventListener('click', () => {
+  const newSeconds = Math.max(0, Number(document.getElementById('chatBubbleSecondsInput').value) || 0);
+  state.chatBubbleSeconds = newSeconds;
+  localStorage.setItem('pp_chat_bubble_sec', String(newSeconds));
+
+  const newKey = document.getElementById('gmapsKeyInput').value.trim();
+  const keyChanged = newKey !== state.gmapsKey;
+  state.gmapsKey = newKey;
+  if (state.gmapsKey) localStorage.setItem('pp_gmaps_key', state.gmapsKey);
+  else localStorage.removeItem('pp_gmaps_key');
+
+  modal.classList.add('hidden');
+  showPushNotification('⚙️ Settings Saved', `Chat bubbles will stay above icons for ${newSeconds}s.`, 'sky');
+
+  if (keyChanged) {
+    initMap(PARKS.find(p => p.id === state.parkId));
+  } else {
+    renderMapLayers();
+  }
+});
+
+// Boot
+renderParkSelect();
+renderModeBtn();
+renderChat();
+selectPark(PARKS[0].id);
+</script>
+</body>
+</html>
